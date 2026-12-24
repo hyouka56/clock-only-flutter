@@ -3,6 +3,7 @@ name: Android
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -31,7 +32,7 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
             echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+          elif [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
             echo "Release signing secrets are missing" >&2
             exit 1
           fi
@@ -43,3 +44,19 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: clock-only-android-apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-release.apk "clock-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "clock-$GITHUB_REF_NAME.apk" --repo "$GITHUB_REPOSITORY" --title "Clock $GITHUB_REF_NAME" --generate-notes
