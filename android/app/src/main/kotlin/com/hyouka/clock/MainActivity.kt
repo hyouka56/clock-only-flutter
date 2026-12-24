@@ -3,6 +3,7 @@ package com.hyouka.clock
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -18,46 +19,72 @@ import android.provider.Settings
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 
 private val MUTED = Color.rgb(150, 150, 150)
 private val LINE = Color.rgb(41, 41, 41)
+private val PANEL = Color.rgb(16, 16, 16)
 private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 class MainActivity : Activity() {
     private var tab = 0
     private lateinit var content: FrameLayout
     private lateinit var title: TextView
-    private lateinit var tabs: List<TextView>
+    private lateinit var count: TextView
+    private lateinit var tabs: List<Triple<ImageView, TextView, View>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tab = savedInstanceState?.getInt("tab") ?: 0
-        title = text("", 29f).apply { setPadding(dp(26), dp(16), dp(20), dp(10)) }
+        title = text("", 29f).apply {
+            typeface = medium()
+            letterSpacing = -0.024f
+        }
+        count = text("", 14f).apply { setTextColor(MUTED) }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(26), dp(16), dp(20), dp(10))
+            addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(count)
+        }
         content = FrameLayout(this)
-        tabs = listOf("Clock", "Alarm").mapIndexed { index, name ->
-            text(name, 15f).apply {
-                gravity = Gravity.CENTER
+        val bar = LinearLayout(this).apply { setPadding(dp(25), dp(8), dp(25), dp(6)) }
+        val items = listOf("Clock" to R.drawable.ic_time, "Alarm" to R.drawable.ic_alarm)
+        fun space() = bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        tabs = items.mapIndexed { index, (name, res) ->
+            val icon = ImageView(this).apply { setImageResource(res) }
+            val label = text(name, 12f)
+            val line = View(this).apply { background = box(Color.WHITE, 2) }
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(icon, LinearLayout.LayoutParams(dp(25), dp(25)))
+                addView(label, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
+                addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+                addView(line, LinearLayout.LayoutParams(dp(28), dp(2)))
                 setOnClickListener { tab = index; render() }
             }
+            space()
+            bar.addView(item, LinearLayout.LayoutParams(dp(92), -1))
+            Triple(icon, label, line)
         }
-        val bar = LinearLayout(this).apply {
-            tabs.forEach { addView(it, LinearLayout.LayoutParams(0, dp(72), 1f)) }
-        }
+        space()
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
             fitsSystemWindows = true
-            addView(title)
+            addView(header)
             addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(bar)
+            addView(bar, LinearLayout.LayoutParams(-1, dp(82)))
         })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -91,10 +118,15 @@ class MainActivity : Activity() {
 
     private fun render() {
         title.text = if (tab == 0) "Clock" else "Alarm"
-        tabs.forEachIndexed { index, view ->
-            view.setTextColor(if (index == tab) Color.WHITE else MUTED)
-            view.typeface = if (index == tab) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        tabs.forEachIndexed { index, (icon, label, line) ->
+            val color = if (index == tab) Color.WHITE else MUTED
+            icon.setColorFilter(color)
+            label.setTextColor(color)
+            label.typeface = if (index == tab) medium() else Typeface.DEFAULT
+            line.visibility = if (index == tab) View.VISIBLE else View.INVISIBLE
         }
+        val total = AlarmStore.load(this).size
+        count.text = if (tab == 1 && total > 0) total.toString() else ""
         content.removeAllViews()
         content.addView(if (tab == 0) clockView() else alarmsView())
     }
@@ -102,16 +134,13 @@ class MainActivity : Activity() {
     private fun clockView() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        addView(clock("h:mm", 82f).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) })
-        addView(clock("EEEE, MMM d", 17f))
-    }
-
-    private fun clock(pattern: String, size: Float) = TextClock(this).apply {
-        format12Hour = pattern
-        format24Hour = pattern
-        textSize = size
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
+        setPadding(0, 0, 0, dp(18))
+        addView(clock("h:mm", 82f).apply {
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            letterSpacing = -0.043f
+            fontFeatureSettings = "tnum"
+        })
+        addView(clock("EEEE, MMM d", 17f).apply { setPadding(0, dp(18), 0, 0) })
     }
 
     private fun alarmsView(): View {
@@ -127,12 +156,19 @@ class MainActivity : Activity() {
         return FrameLayout(this).apply {
             addView(ScrollView(context).apply { addView(list) })
             if (alarms.isEmpty()) {
-                addView(text("No alarms\nTap the + button to add an alarm", 18f).apply { gravity = Gravity.CENTER })
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(0, 0, 0, dp(40))
+                    addView(ImageView(context).apply { setImageResource(R.drawable.ic_alarm) }, LinearLayout.LayoutParams(dp(78), dp(78)))
+                    addView(text("No alarms", 24f).apply { typeface = medium(); setPadding(0, dp(24), 0, dp(12)) })
+                    addView(text("Tap the + button to add an alarm", 14f).apply { setTextColor(MUTED) })
+                })
             }
-            val add = text("+", 32f).apply {
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextColor(Color.BLACK)
+            val add = ImageView(context).apply {
+                setImageResource(R.drawable.ic_add)
+                setColorFilter(Color.BLACK)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
                 background = circle(Color.WHITE)
                 contentDescription = "Add alarm"
                 setOnClickListener { edit(null) }
@@ -158,16 +194,10 @@ class MainActivity : Activity() {
             addView(text(repeatText(alarm.days), 12f).apply { setTextColor(MUTED) })
         }
         addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(Switch(context).apply {
-            isChecked = alarm.enabled
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, MUTED))
-            trackTintList = ColorStateList(states, intArrayOf(Color.WHITE, MUTED))
-            setOnCheckedChangeListener { _, on -> update(alarm, alarm.copy(enabled = on)) }
-        })
+        addView(toggle(alarm.enabled) { update(alarm, alarm.copy(enabled = !alarm.enabled)) })
         setOnClickListener { edit(alarm) }
         setOnLongClickListener {
-            AlertDialog.Builder(context).setTitle("Delete alarm?")
+            AlertDialog.Builder(context, R.style.ClockDialog).setTitle("Delete alarm?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete") { _, _ -> update(alarm, null) }
                 .show()
@@ -181,9 +211,13 @@ class MainActivity : Activity() {
         var minute = old?.minute ?: now.get(java.util.Calendar.MINUTE)
         val days = old?.days.orEmpty().toMutableSet()
 
-        val time = text(format(hour, minute), 48f).apply { gravity = Gravity.CENTER }
+        val time = text(format(hour, minute), 52f).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setPadding(0, dp(12), 0, dp(12))
+        }
         time.setOnClickListener {
-            TimePickerDialog(this, { _, h, m ->
+            TimePickerDialog(this, R.style.ClockDialog, { _, h, m ->
                 hour = h
                 minute = m
                 time.text = format(h, m)
@@ -192,48 +226,85 @@ class MainActivity : Activity() {
         val name = EditText(this).apply {
             setText(old?.label.orEmpty())
             hint = "Alarm name (optional)"
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
             isSingleLine = true
             filters = arrayOf(InputFilter.LengthFilter(40))
+            background = box(Color.BLACK, 14, LINE)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
         }
+        val summary = text("", 12f).apply { setTextColor(MUTED) }
         val week = LinearLayout(this)
         DAYS.forEachIndexed { index, dayName ->
             val day = index + 1
             val chip = text(dayName.take(1), 14f).apply {
                 gravity = Gravity.CENTER
+                typeface = medium()
                 contentDescription = dayName
             }
             fun paint() {
                 val chosen = day in days
                 chip.isSelected = chosen
                 chip.setTextColor(if (chosen) Color.BLACK else Color.WHITE)
-                chip.background = circle(if (chosen) Color.WHITE else LINE)
+                chip.background = circle(if (chosen) Color.WHITE else Color.BLACK).apply {
+                    setStroke(dp(1), if (chosen) Color.WHITE else LINE)
+                }
+                summary.text = repeatText(days.toList())
             }
             paint()
             chip.setOnClickListener {
                 if (!days.remove(day)) days.add(day)
                 paint()
             }
-            val cell = FrameLayout(this)
-            cell.addView(chip, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
-            week.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
+            // Equal gaps between circles, flush with both edges.
+            if (index > 0) week.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+            week.addView(chip, LinearLayout.LayoutParams(dp(38), dp(38)))
         }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(time)
-            addView(name)
-            addView(week)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(if (old == null) "New alarm" else "Edit alarm")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
+        val dialog = Dialog(this, R.style.ClockDialog)
+        val save = text(if (old == null) "Save alarm" else "Save changes", 14f).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.BLACK)
+            background = box(Color.WHITE, 16)
+            setOnClickListener {
                 val id = old?.id ?: (System.currentTimeMillis() * 1000 % 9000000 + 1).toInt()
                 val label = name.text.toString().trim()
                 update(old, Alarm(id, hour, minute, label, days.sorted(), old?.enabled ?: true))
+                dialog.dismiss()
             }
-            .show()
+        }
+        fun top(margin: Int, height: Int = -2, width: Int = -1) =
+            LinearLayout.LayoutParams(width, height).apply { topMargin = dp(margin) }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(24))
+            addView(View(context).apply { background = box(MUTED, 2) },
+                top(0, dp(4), dp(32)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            addView(text(if (old == null) "New alarm" else "Edit alarm", 24f).apply { typeface = medium() }, top(22))
+            addView(time, top(18))
+            addView(name, top(16))
+            addView(text("Repeat", 13f).apply { setTextColor(MUTED) }, top(16))
+            addView(week, top(12))
+            addView(summary, top(8))
+            addView(save, top(24, dp(52)))
+        }
+        val sheet = ScrollView(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                setStroke(dp(1), LINE)
+                val r = dp(24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+            addView(form)
+        }
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     /** Replaces [old] with [new]; a null [new] deletes the alarm. */
@@ -277,6 +348,26 @@ class MainActivity : Activity() {
     private fun circle(color: Int) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(color)
+    }
+
+    private fun medium() = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+    private fun box(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        if (stroke != null) setStroke(dp(1), stroke)
+    }
+
+    private fun toggle(on: Boolean, onTap: () -> Unit) = FrameLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(52), dp(32))
+        background = box(if (on) Color.WHITE else Color.rgb(48, 48, 48), 16, LINE)
+        val size = dp(if (on) 24 else 16)
+        val thumb = View(context).apply { background = circle(if (on) Color.BLACK else MUTED) }
+        addView(thumb, FrameLayout.LayoutParams(size, size, Gravity.CENTER_VERTICAL or if (on) Gravity.RIGHT else Gravity.LEFT).apply {
+            setMargins(dp(if (on) 4 else 8), 0, dp(if (on) 4 else 8), 0)
+        })
+        contentDescription = if (on) "Alarm on" else "Alarm off"
+        setOnClickListener { onTap() }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
