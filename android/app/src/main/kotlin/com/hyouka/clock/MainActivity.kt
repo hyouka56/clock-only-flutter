@@ -169,8 +169,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, dp(40))
                     addView(ImageView(context).apply { setImageResource(R.drawable.ic_alarm) }, LinearLayout.LayoutParams(dp(78), dp(78)))
-                    addView(text("No alarms", 24f).apply { typeface = medium(); setPadding(0, dp(24), 0, dp(12)) })
-                    addView(text("Tap the + button to add an alarm", 14f).apply { setTextColor(MUTED) })
+                    addView(text("No alarms", 24f).apply { gravity = Gravity.CENTER; typeface = medium(); setPadding(0, dp(24), 0, dp(12)) })
+                    addView(text("Tap the + button to add an alarm", 14f).apply { gravity = Gravity.CENTER; setTextColor(MUTED) })
                 })
             }
             val add = ImageView(context).apply {
@@ -242,9 +242,9 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         val summary = text("", 12f).apply { setTextColor(MUTED) }
-        val week = LinearLayout(this)
-        DAYS.forEachIndexed { index, dayName ->
-            val day = index + 1
+        val week = LinearLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        listOf(6, 7, 1, 2, 3, 4, 5).forEachIndexed { index, day ->
+            val dayName = DAYS[day - 1]
             val chip = text(dayName.take(1), 14f).apply {
                 gravity = Gravity.CENTER
                 typeface = medium()
@@ -388,6 +388,6 @@ class MainActivity : Activity() {
     private fun repeatText(days: List<Int>) = when (days.size) {
         0 -> "Once"
         7 -> "Every day"
-        else -> days.sorted().joinToString(" · ") { DAYS[it - 1] }
+        else -> days.sortedBy { (it + 1) % 7 }.joinToString(" · ") { DAYS[it - 1] }
     }
 }
