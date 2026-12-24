@@ -14,4 +14,4 @@ With Java 17, the Android SDK and Gradle 9.5.1:
 gradle -p android assembleRelease
 ```
 
-GitHub Actions builds the APK and uploads it as an artifact. Release builds use the debug signing key.
+GitHub Actions builds the APK and uploads it as an artifact. CI signs release builds with the key in the `CLOCK_*` repository secrets. Local builds use the debug key.

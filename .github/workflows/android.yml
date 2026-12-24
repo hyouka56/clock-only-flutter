@@ -22,7 +22,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.5.1'
-      - run: gradle -p android assembleRelease
+      - name: Build release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CLOCK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CLOCK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CLOCK_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "Release signing secrets are missing" >&2
+            exit 1
+          fi
+          gradle -p android assembleRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v7
         with:
           name: clock-only-android-apk
