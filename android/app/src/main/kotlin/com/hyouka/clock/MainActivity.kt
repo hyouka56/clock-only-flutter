@@ -143,6 +143,14 @@ class MainActivity : Activity() {
         addView(clock("EEEE, MMM d", 17f).apply { setPadding(0, dp(18), 0, 0) })
     }
 
+    private fun clock(pattern: String, size: Float) = TextClock(this).apply {
+        format12Hour = pattern
+        format24Hour = pattern
+        textSize = size
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+    }
+
     private fun alarmsView(): View {
         val alarms = AlarmStore.load(this)
         val list = LinearLayout(this).apply {
