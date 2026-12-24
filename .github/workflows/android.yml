@@ -1,4 +1,4 @@
-name: Flutter Android
+name: Android
 
 on:
   push:
@@ -14,71 +14,32 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Set Git default branch
-        run: git config --global init.defaultBranch main
-
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Java
-        uses: actions/setup-java@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: gradle/actions/setup-gradle@v5
         with:
-          channel: master
-          cache: true
-
-      - name: Restore Gradle wrapper scripts
-        shell: bash
+          gradle-version: '9.5.1'
+      - name: Build release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CLOCK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CLOCK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CLOCK_KEY_ALIAS }}
         run: |
-          flutter create --platforms=android --project-name wrapper_seed "$RUNNER_TEMP/wrapper_seed"
-          cp "$RUNNER_TEMP/wrapper_seed/android/gradlew" android/gradlew
-          cp "$RUNNER_TEMP/wrapper_seed/android/gradlew.bat" android/gradlew.bat
-          cp "$RUNNER_TEMP/wrapper_seed/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
-          chmod +x android/gradlew
-
-      - name: Install packages
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --fatal-infos
-
-      - name: Run tests
-        run: flutter test
-
-      - name: Build ARM64-only release APK
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: Verify APK contains only ARM64 native libraries
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import sys
-          import zipfile
-
-          apk_path = "build/app/outputs/flutter-apk/app-release.apk"
-          with zipfile.ZipFile(apk_path) as apk:
-              abis = {
-                  name.split("/")[1]
-                  for name in apk.namelist()
-                  if name.startswith("lib/")
-                  and len(name.split("/")) > 2
-                  and name.endswith(".so")
-              }
-          print(f"Native ABIs in APK: {sorted(abis)}")
-          if abis != {"arm64-v8a"}:
-              print("ERROR: APK must contain only arm64-v8a native libraries", file=sys.stderr)
-              sys.exit(1)
-          PY
-
-      - name: Upload ARM64-only APK
-        uses: actions/upload-artifact@v7
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "Release signing secrets are missing" >&2
+            exit 1
+          fi
+          gradle -p android assembleRelease
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v7
         with:
-          name: clock-only-android-arm64-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: clock-only-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
